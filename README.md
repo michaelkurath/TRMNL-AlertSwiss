@@ -14,9 +14,16 @@ Alert.Swiss provides a quiet, glanceable overview of active warnings:
 - use `CH` to show alerts from all cantons
 - always include nationwide alerts
 - choose the maximum number of alerts displayed
+- see a colour map on TRMNL Frame, or switch to the classic list in settings;
+  on other devices Auto keeps the classic list
 
 The plugin retrieves its warning data from the official
 [Alertswiss](https://www.alert.swiss/) service.
+
+On Frame, canton colours summarize notice levels. Dashed outlines show the
+reported warning areas for the listed notices; the colour of a canton does not
+mean the whole canton is affected. Nationwide notices are listed without a map
+pin. The map lists at most five notices even if the classic list is set higher.
 
 ## Data reliability
 
@@ -28,7 +35,10 @@ CDN instead of calling Alertswiss or GitHub Raw directly.
 
 Whenever the data changes, the workflow purges the jsDelivr cache so TRMNL
 receives the updated warnings promptly. The official Alertswiss feed remains
-the sole data source.
+the sole data source. The mirror currently supplies no successful-fetch
+timestamp, so the display marks its freshness as unverified. An empty,
+unverified snapshot is not an all-clear. Use the official Alertswiss app for
+emergency notifications.
 
 ## TRMNL recipe
 
@@ -44,6 +54,11 @@ Preview the recipe with [trmnlp](https://github.com/usetrmnl/trmnlp):
 gem install trmnl_preview
 trmnlp serve
 ```
+
+Run the public recipe checks with `node tests/public-map.cjs`. To check the
+browser layouts, install `liquidjs` and `playwright-core` locally, set
+`CHROMIUM_BINARY` to your Chromium executable and pass `--render`. Set
+`TRMNL_CSS` to the Framework stylesheet on disk to include it in that check.
 
 ## License
 

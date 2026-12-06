@@ -49,9 +49,18 @@ custom_fields:
 - keyname: limit
   field_type: number
   name: Max alerts
-  description: Maximum number of matching alerts to display
+  description: Maximum number of matching alerts to display. The Frame map shows up to five.
   default: 5
   optional: true
+- keyname: display_style
+  name: Display style
+  field_type: select
+  options:
+  - Auto: auto
+  - Classic list: classic
+  default: auto
+  optional: true
+  description: Auto shows the map on TRMNL Frame and the classic list on other devices.
 name: Alert.Swiss
 description: Swiss alerts by canton
 refresh_interval: 60
