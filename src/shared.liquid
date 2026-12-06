@@ -1,10 +1,21 @@
 {% assign as_display = trmnl.plugin_settings.custom_fields_values.display_style | default: 'auto' | downcase %}
 {% unless as_display == 'classic' %}{% assign as_display = 'auto' %}{% endunless %}
+{% assign as_available = data.available %}
+{% assign as_state = data.feedState %}
+{% assign as_alerts = data.classicAlerts %}
+{% if data.feedState == nil and data.limit != nil and data.showAll != nil and data.cantons != nil and data.alerts != nil %}
+  {% comment %}TRMNL may retain a snapshot produced before the serverless update.
+  It has no severity or geometry. Show the cached list, never infer an area or an all-clear.{% endcomment %}
+  {% assign as_display = 'classic' %}
+  {% assign as_available = true %}
+  {% assign as_state = 'legacy' %}
+  {% assign as_alerts = data.alerts %}
+{% endif %}
 <style>
 .as-frame { display:none; position:absolute; inset:0; container-type:size; color:#102840; background:#eaf5fb; font-family:Arial,sans-serif }
 .as-classic { display:contents }
-.screen--frame .as-frame--auto { display:block }
-.screen--frame .as-classic--auto { display:none }
+.screen--frame .as-frame--auto, .screen--v2 .as-frame--auto { display:block }
+.screen--frame .as-classic--auto, .screen--v2 .as-classic--auto { display:none }
 .as-board, .as-board * { box-sizing:border-box }
 .as-board { position:absolute; inset:0; display:grid; grid-template-rows:auto minmax(0,1fr) auto; font-size:clamp(12px,2.23cqmin,40px); line-height:1.19 }
 .as-head { display:flex; align-items:center; justify-content:space-between; gap:.7em; background:#123f6b; color:#fff; padding:1.4cqh 2.1cqw }
@@ -25,6 +36,21 @@
 .as-severity--allClear { --as-fill:#00ff00; --as-ink:#176842; --as-tint:#dcf3df }
 .as-severity--other { --as-fill:#aeb9bd; --as-ink:#455660; --as-tint:#e9eff0 }
 .as-canton { fill:var(--as-fill, #eaf0dc) }
+.screen--v2 .as-frame, .screen--v2 .as-list, .screen--v2 .as-map { background:#fff; color:#111 }
+.screen--v2 .as-head, .screen--v2 .as-foot { background:#222; color:#fff }
+.screen--v2 .as-legend { background:#efefef; color:#111 }
+.screen--v2 .as-meta, .screen--v2 .as-scope, .screen--v2 .as-more, .screen--v2 .as-mode,
+.screen--v2 .as-level { color:#111 }
+.screen--v2 .as-state, .screen--v2 .as-mode--caution { background:#eee; border-color:#444 }
+.screen--v2 .as-canton { fill:var(--as-map-pattern, #fff); stroke:#555 }
+.screen--v2 .as-severity--alert { --as-map-pattern:url(#as-x-alert); --as-key-pattern:repeating-linear-gradient(45deg,#222 0 2px,#bbb 2px 5px); --as-ink:#111; --as-tint:#ccc }
+.screen--v2 .as-severity--warning { --as-map-pattern:url(#as-x-warning); --as-key-pattern:repeating-linear-gradient(0deg,#555 0 1px,#eee 1px 4px); --as-ink:#222; --as-tint:#ddd }
+.screen--v2 .as-severity--information { --as-map-pattern:url(#as-x-information); --as-key-pattern:radial-gradient(#444 24%,#fff 28%); --as-ink:#333; --as-tint:#efefef }
+.screen--v2 .as-severity--allClear { --as-map-pattern:url(#as-x-clear); --as-key-pattern:repeating-linear-gradient(90deg,#888 0 1px,#fff 1px 5px); --as-ink:#444; --as-tint:#f8f8f8 }
+.screen--v2 .as-severity--other { --as-map-pattern:#aaa; --as-key-pattern:#aaa; --as-ink:#333; --as-tint:#e5e5e5 }
+.screen--v2 .as-key::before { background:var(--as-key-pattern); background-size:5px 5px }
+.screen--v2 .as-list { border-color:#aaa }
+.screen--v2 .as-brand svg { filter:grayscale(1) }
 .as-area-outline { fill:none; stroke:#101c24; stroke-width:2.2; stroke-dasharray:4 2; fill:#101c24; fill-opacity:.12; fill-rule:evenodd }
 .as-marker-line { stroke:var(--as-ink); stroke-width:2 }
 .as-marker-dot { fill:var(--as-ink); stroke:white; stroke-width:2.1 }
@@ -95,6 +121,20 @@
     <div class="as-body">
       <div class="as-map">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="30 20 760 500" role="img" aria-label="Map of Switzerland. Canton colours indicate the highest notice level. Numbered markers correspond to the notices in the list.">
+          <defs>
+            <pattern id="as-x-alert" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="8" height="8" fill="#bbb"/><path d="M0 0v8" stroke="#222" stroke-width="4"/>
+            </pattern>
+            <pattern id="as-x-warning" width="8" height="8" patternUnits="userSpaceOnUse">
+              <rect width="8" height="8" fill="#eee"/><path d="M0 2h8" stroke="#555" stroke-width="2"/>
+            </pattern>
+            <pattern id="as-x-information" width="8" height="8" patternUnits="userSpaceOnUse">
+              <rect width="8" height="8" fill="#fff"/><circle cx="4" cy="4" r="1.6" fill="#444"/>
+            </pattern>
+            <pattern id="as-x-clear" width="10" height="10" patternUnits="userSpaceOnUse">
+              <rect width="10" height="10" fill="#fff"/><path d="M3 0v10" stroke="#888" stroke-width="2"/>
+            </pattern>
+          </defs>
           <g stroke="#527482" stroke-width="1.25" fill-rule="evenodd" stroke-linejoin="round">
 <path data-canton="AG" class="as-canton as-severity--{{ data.cantonSeverity.AG }}" d="M438,162L436,168L437,175L437,179L438,180L439,183L439,187L437,189L433,189L432,188L430,187L430,184L427,180L427,177L425,175L424,170L423,170L422,163L419,160L419,158L420,157L416,154L414,154L413,153L412,153L410,155L410,157L408,156L407,161L404,164L404,168L401,169L400,169L399,167L398,167L397,166L397,165L396,165L400,164L400,163L399,161L393,163L391,164L389,163L387,160L385,159L382,161L380,161L381,163L375,164L373,163L373,160L370,154L368,156L362,156L363,158L364,161L360,165L356,163L346,166L344,166L342,163L343,160L342,158L344,156L347,149L350,147L352,147L354,145L353,143L355,140L357,142L362,142L362,146L367,144L371,141L371,139L372,138L372,136L375,133L376,130L375,127L372,127L372,124L364,121L368,119L368,120L368,116L366,114L366,112L365,111L364,113L362,111L361,111L362,106L359,106L355,106L355,104L353,101L350,99L350,97L348,97L347,94L343,94L343,98L339,103L337,102L337,103L335,104L336,102L336,97L327,95L326,94L324,93L323,92L330,91L337,88L339,85L341,81L341,81L345,82L349,81L353,81L356,85L355,88L356,90L361,91L364,88L371,88L374,90L378,89L382,87L385,88L387,87L389,82L393,82L393,80L395,79L398,79L401,77L403,74L404,73L407,74L408,77L410,75L413,74L414,76L417,75L419,76L420,77L420,81L425,85L434,86L436,83L441,86L439,87L439,91L438,91L437,93L437,92L437,94L436,94L435,96L434,95L433,99L430,100L430,101L430,102L430,103L430,107L432,107L432,109L431,109L431,110L434,113L434,114L433,115L434,117L432,119L434,119L435,121L434,122L433,122L434,123L434,125L430,126L436,127L436,132L437,133L438,133L437,135L438,137L437,139L439,141L439,144L442,144L446,142L444,145L442,147L441,150L436,153L435,152L437,157L437,161Z"/>
 <path data-canton="AI" class="as-canton as-severity--{{ data.cantonSeverity.AI }}" d="M637,117L633,120L633,121L635,123L632,124L632,121L629,121L630,120L628,118L629,117L630,118L631,118ZM627,127L626,128L625,126L619,127L620,125L623,124L622,123L622,122L622,121L624,120L624,118L627,120L628,122L631,122L630,124L626,124L625,124ZM592,162L589,154L587,152L588,148L587,145L587,145L590,143L591,140L593,139L592,137L596,136L594,133L595,131L593,130L598,129L598,131L599,132L600,131L602,131L603,133L607,133L608,136L609,136L612,139L616,138L618,139L618,143L617,147L617,149L616,150L616,154L612,158L608,162L604,163L602,165L599,166Z"/>
@@ -191,7 +231,7 @@
     </div>
 
     <footer class="as-foot">
-      <span>Map ©swisstopo · Source: www.alert.swiss</span>
+      <span>Map ©swisstopo · Quelle: www.alert.swiss</span>
       <span>{% if data.snapshotCheckedAt != blank %}Feed checked {{ data.snapshotCheckedAt | escape }}{% else %}Current notices: alert.swiss{% endif %}</span>
     </footer>
   </div>
