@@ -56,6 +56,9 @@ async function render() {
   const css = process.env.TRMNL_CSS ? fs.readFileSync(process.env.TRMNL_CSS, 'utf8') : '';
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BINARY || '/usr/bin/chromium', args: ['--no-sandbox'] });
   const page = await browser.newPage();
+  await page.route('**/*', route => route.abort());
+  await page.setContent('<!doctype html><meta charset="utf-8"><style>' + css +
+    '\nbody{margin:0}.screen{width:100vw;height:100vh}.view{position:relative;width:100%;height:100%}</style><main></main>');
   const layouts = ['full', 'half_horizontal', 'half_vertical', 'quadrant'];
   const devices = [['frame', 2560, 1440], ['frame', 1440, 2560], ['v2', 1872, 1404], ['og', 800, 480]];
   const scenarios = [
@@ -64,7 +67,9 @@ async function render() {
     [{ checked_at, alerts: [] }, 'No matching notices', 0],
     [{ alerts: [] }, 'Current status unknown', 0],
     [{}, 'Data unavailable', 0],
-    [{ ...live, checked_at: '2026-12-05T11:30:00Z' }, 'Snapshot too old', 0]
+    [{ ...live, checked_at: '2026-12-05T11:30:00Z' }, 'Snapshot too old', 0],
+    [{ alerts: [{ title: 'Previously cached notice', region: 'VS', description: '', instructions: [] }], limit: 5, showAll: true, cantons: ['CH'] }, 'Previously cached notice', 0, true],
+    [{ alerts: [], limit: 5, showAll: true, cantons: ['CH'] }, 'Current status unknown', 0, true]
   ];
   let checks = 0;
   try {
@@ -73,16 +78,17 @@ async function render() {
       const height = ['half_horizontal', 'quadrant'].includes(layout) ? h / 2 : h;
       await page.setViewportSize({ width, height });
       const tpl = read('src/shared.liquid') + read('src/' + layout + '.liquid');
-      for (const display of profile === 'frame' ? ['auto', 'classic'] : ['auto']) for (const [payload, status, markers] of scenarios) {
+      for (const display of profile !== 'og' ? ['auto', 'classic'] : ['auto']) for (const [payload, status, markers, legacy] of scenarios) {
         const fields = display === 'auto' ? { limit: 10 } : { limit: 10, display_style: display };
-        const data = state(payload, fields);
+        const data = legacy ? payload : state(payload, fields);
         const rendered = await engine.parseAndRender(tpl, { data, trmnl: { plugin_settings: {
           instance_name: 'Alert.Swiss', custom_fields_values: fields
         } } });
-        await page.setContent('<!doctype html><meta charset="utf-8"><style>' + css +
-          '\nbody{margin:0}.screen{width:100vw;height:100vh}.view{position:relative;width:100%;height:100%}</style>' +
-          '<main class="screen screen--' + profile + '"><div class="view view--' + layout + '">' + rendered + '</div></main>');
-        const map = profile === 'frame' && display === 'auto';
+        await page.locator('main').evaluate((main, { profile, layout, rendered }) => {
+          main.className = 'screen screen--' + profile;
+          main.innerHTML = '<div class="view view--' + layout + '">' + rendered + '</div>';
+        }, { profile, layout, rendered });
+        const map = profile !== 'og' && display === 'auto' && !legacy;
         const label = [profile, w, layout, display, status].join(' / ');
         assert.equal(await page.locator('.as-frame:visible').count(), Number(map), label);
         assert.equal(await page.locator('.as-classic .layout:visible').count(), Number(!map), label);
@@ -90,10 +96,21 @@ async function render() {
           const clipped = await page.locator('.as-list').evaluate(el => el.scrollHeight - el.clientHeight);
           assert.ok(clipped <= 2, label + ' list clips ' + clipped + 'px');
           assert.equal(await page.locator('.as-marker-dot').count(), markers, label);
+          if (payload === live) {
+            const canton = page.locator('.as-canton.as-severity--alert').first();
+            const fill = await canton.evaluate(el => getComputedStyle(el).fill);
+            assert.ok(profile === 'v2' ? fill.includes('#as-x-alert') : fill === 'rgb(244, 112, 112)', label + ': ' + fill);
+            if (profile === 'v2' && layout === 'full' && process.env.X_PREVIEW)
+              await page.screenshot({path:process.env.X_PREVIEW});
+          }
         }
         const visible = map ? page.locator('.as-frame') : page.locator('.as-classic .layout');
         const message = payload === live && !map ? 'Nationwide priority' : status;
         assert.ok((await visible.innerText()).includes(message), label);
+        if (legacy) {
+          assert.ok((await page.locator('.as-classic .title_bar').innerText()).includes('Freshness unverified'), label);
+          assert.ok(!(await visible.innerText()).includes('Data unavailable'), label);
+        }
         checks++;
       }
     }

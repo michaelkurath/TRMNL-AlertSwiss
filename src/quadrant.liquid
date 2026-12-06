@@ -1,6 +1,6 @@
 {% if as_display == 'auto' %}{{ as_frame_view }}{% endif %}
 <div class="as-classic as-classic--{{ as_display }}">
-{%- assign alerts = data.classicAlerts -%}
+{%- assign alerts = as_alerts -%}
 {%- assign cantons = data.cantons -%}
 
 <div class="layout layout--top">
@@ -9,14 +9,14 @@
     <div class="item">
       <div class="meta"></div>
       <div class="content">
-        <span class="title ">{% if data.feedState == 'stale' %}Snapshot too old{% elsif data.available != true %}Data unavailable{% elsif data.feedState == 'unverified' %}Current status unknown{% else %}No matching notices{% endif %}</span>
+        <span class="title ">{% if as_state == 'stale' %}Snapshot too old{% elsif as_available != true %}Data unavailable{% elsif as_state == 'unverified' or as_state == 'legacy' %}Current status unknown{% else %}No matching notices{% endif %}</span>
 
         <span class="label  label--outline">
           Cantons: {%- if cantons and cantons.size > 0 -%}{{ cantons | join: ", " | escape }}{%- else -%}All{%- endif -%}
         </span>
 
         <span class="description" data-clamp="3">
-          {% if data.feedState == 'unverified' %}No matching notices in the mirror; its age cannot be verified.{% elsif data.available == true %}No notices in this snapshot match the filter.{% endif %} Check the official Alertswiss app or website for current notices.
+          {% if as_state == 'unverified' or as_state == 'legacy' %}The age of the cached data could not be verified.{% elsif as_available == true %}No notices in this snapshot match the filter.{% endif %} Check the official Alertswiss app or website for current notices.
         </span>
 
         <div class="flex gap--small">
@@ -62,6 +62,6 @@
   </svg>
 
   <span class="title">{{ trmnl.plugin_settings.instance_name | escape }}</span>
-  <span class="instance">{% if data.feedState == 'unverified' %}Freshness unverified{% else %}{{ data.scope | escape }}{% endif %}</span>
+  <span class="instance">{% if as_state == 'unverified' or as_state == 'legacy' %}Freshness unverified · {% endif %}Quelle: www.alert.swiss</span>
 </div>
 </div>

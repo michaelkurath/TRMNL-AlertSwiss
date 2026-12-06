@@ -14,13 +14,14 @@ Alert.Swiss provides a quiet, glanceable overview of active warnings:
 - use `CH` to show alerts from all cantons
 - always include nationwide alerts
 - choose the maximum number of alerts displayed
-- see a colour map on TRMNL Frame, or switch to the classic list in settings;
+- see a colour map on TRMNL Frame or a patterned grayscale map on TRMNL X;
+  Classic list is always available in settings;
   on other devices Auto keeps the classic list
 
 The plugin retrieves its warning data from the official
 [Alertswiss](https://www.alert.swiss/) service.
 
-On Frame, canton colours summarize notice levels. Dashed outlines show the
+On Frame and X, canton colours or patterns summarize notice levels. Dashed outlines show the
 reported warning areas for the listed notices; the colour of a canton does not
 mean the whole canton is affected. Nationwide notices are listed without a map
 pin. The map lists at most five notices even if the classic list is set higher.
