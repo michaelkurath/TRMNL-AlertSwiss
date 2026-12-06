@@ -1,4 +1,22 @@
 const SWISS_MAP = { left: 5.9, top: 47.85, xScale: 165, yScale: 240 };
+const MAP_BOUNDS = { left: 30, top: 20, right: 790, bottom: 520 };
+const MAX_SNAPSHOT_AGE = 150 * 60 * 1000;
+
+function onMap(x, y) {
+  return x >= MAP_BOUNDS.left && x <= MAP_BOUNDS.right &&
+    y >= MAP_BOUNDS.top && y <= MAP_BOUNDS.bottom;
+}
+
+function snapshotState(alerts, checkedAt, demo, now) {
+  if (!Array.isArray(alerts) || alerts.some(a => !a || typeof a !== 'object' || Array.isArray(a) ||
+      ![a.title, a.headline, a.message, a.text].some(t =>
+        (typeof t === 'string' && t.trim()) ||
+        (t && [t.title, t.text].some(v => typeof v === 'string' && v.trim()))))) return 'missing';
+  if (demo) return 'demo';
+  const checked = typeof checkedAt === 'string' ? Date.parse(checkedAt) : NaN;
+  if (!Number.isFinite(checked) || checked > now + 5 * 60 * 1000) return 'unverified';
+  return now - checked > MAX_SNAPSHOT_AGE ? 'stale' : 'fresh';
+}
 const NOTICE_STYLES = {
   alert: { key: 'alert', label: 'Alert', rank: 5 },
   warning: { key: 'warning', label: 'Warning', rank: 4 },
@@ -48,7 +66,7 @@ function ring(coordinates) {
   if (projected.length > 1 && String(projected[0]) === String(projected[projected.length - 1])) {
     projected.pop();
   }
-  if (projected.length < 3) return null;
+  if (projected.length < 3 || new Set(projected.map(xy => xy.join(','))).size < 3) return null;
   return { path: 'M' + projected.join('L') + 'Z', points: projected };
 }
 
@@ -59,61 +77,71 @@ function mapAlert(alert) {
   for (const area of Array.isArray(alert.areas) ? alert.areas : []) {
     for (const poly of Array.isArray(area?.polygons) ? area.polygons : []) {
       const outer = ring(poly?.coordinates);
-      if (!outer) {
-        if (!anchor && Array.isArray(poly?.coordinates)) anchor = poly.coordinates.map(point).find(Boolean);
-        continue;
-      }
+      if (!outer) continue;
       const holes = (Array.isArray(poly.excludes) ? poly.excludes : [])
         .map(hole => ring(hole?.coordinates ?? hole)).filter(Boolean);
       const path = outer.path + holes.map(hole => hole.path).join('');
       shapes.push({ path });
-      const xs = outer.points.map(xy => xy[0]);
-      const ys = outer.points.map(xy => xy[1]);
-      const left = Math.min(...xs), right = Math.max(...xs);
-      const top = Math.min(...ys), bottom = Math.max(...ys);
+      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+      let mapPoint = null;
+      for (const [x, y] of outer.points) {
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+        if (!mapPoint && onMap(x, y)) mapPoint = [x, y];
+      }
+      // Attach the leader to an actual boundary coordinate, not a bounding-box midpoint
+      // which can be outside a concave polygon or inside an exclusion.
       const size = (right - left) * (bottom - top);
-      if (!anchor || size > largest) {
+      if (mapPoint && size > largest) {
         largest = size;
-        anchor = [(left + right) / 2, (top + bottom) / 2];
+        anchor = mapPoint;
       }
     }
     for (const circle of Array.isArray(area?.circles) ? area.circles : []) {
       const center = point(circle?.centerPosition);
       const radius = Number(circle?.radius);
-      if (!center || !Number.isFinite(radius) || radius <= 0) continue;
+      if (!center || !Number.isFinite(radius) || radius <= 0 || !onMap(...center)) continue;
       // Alertswiss circle radii are in kilometres. This projection is ~2.16 SVG units/km.
       const rx = Math.round(radius * SWISS_MAP.xScale /
         (111.32 * Math.cos(Number(circle.centerPosition[0]) * Math.PI / 180)) * 10) / 10;
       const ry = Math.round(radius * SWISS_MAP.yScale / 111.32 * 10) / 10;
-      if (rx > 0 && ry > 0) shapes.push({ cx: center[0], cy: center[1], rx, ry });
+      if (!Number.isFinite(rx) || !Number.isFinite(ry) || rx <= 0 || ry <= 0) continue;
+      shapes.push({ cx: center[0], cy: center[1], rx, ry });
       if (!anchor || rx * ry * 4 > largest) {
         largest = rx * ry * 4;
         anchor = center;
       }
     }
   }
-  if (anchor && (anchor[0] < 0 || anchor[0] > 800 || anchor[1] < 0 || anchor[1] > 530)) {
-    anchor = null;
-  }
   return { shapes, anchor };
 }
 
 function placeMarkers(alerts) {
   const placed = [];
-  const offsets = [[0, 0], [24, -24], [24, 24], [-24, 24], [-24, -24],
-    [46, 0], [0, 46], [-46, 0], [0, -46]];
+  const offsets = [[0, 0]];
+  for (const radius of [36, 70, 104]) {
+    for (let i = 0; i < 12; i++) {
+      const angle = i * Math.PI / 6;
+      offsets.push([radius * Math.cos(angle), radius * Math.sin(angle)]);
+    }
+  }
   for (const alert of alerts) {
-    if (!alert.anchor) continue;
-    const [x, y] = alert.anchor;
+    const anchor = alert.anchor;
+    delete alert.anchor;
+    if (!anchor) continue;
+    const [x, y] = anchor;
     const candidates = offsets.map(([dx, dy]) => [
       Math.round(Math.max(45, Math.min(775, x + dx))),
       Math.round(Math.max(35, Math.min(505, y + dy)))
     ]);
-    const [mx, my] = candidates.find(([px, py]) =>
-      placed.every(([ax, ay]) => Math.hypot(px - ax, py - ay) >= 31)) ?? candidates[0];
-    placed.push([mx, my]);
+    const marker = candidates.find(([px, py]) =>
+      placed.every(([ax, ay]) => Math.hypot(px - ax, py - ay) >= 31));
+    if (!marker) continue;
+    const [mx, my] = marker;
+    placed.push(marker);
     alert.marker = { x, y, mx, my };
-    delete alert.anchor;
   }
 }
 
@@ -167,7 +195,8 @@ function transform(input) {
     live: () => payload?.alerts
   };
   const alerts = Object.hasOwn(rawAlerts, mode) ? rawAlerts[mode]() : demoAlerts();
-  const available = Array.isArray(alerts);
+  const feedState = snapshotState(alerts, payload?.checked_at, demo, Date.now());
+  const available = !['missing', 'stale'].includes(feedState);
 
   const cantonsRaw =
     settings.cantons ?? "";
@@ -227,11 +256,16 @@ function transform(input) {
     return regs.some(r => cantons.includes(r));
   };
 
-  const matching = available ? alerts.filter(a => a && typeof a === 'object' && matchesCanton(a)) : [];
+  const matching = available ? alerts.filter(a => a.technicalTestAlert !== true && matchesCanton(a))
+    .sort((a, b) => Number(b.testAlert !== true) - Number(a.testAlert !== true) ||
+      noticeStyle(b).rank - noticeStyle(a).rank ||
+      Number(b.nationWide === true) - Number(a.nationWide === true)) : [];
+  const matchedCantons = new Set(cantons.filter(c => SWISS_CANTONS.has(c)));
   const cantonLevels = new Map();
   let nationwideCount = 0;
   let hasOtherLevel = false;
   for (const alert of matching) {
+    if (alert.testAlert === true) continue;
     const style = noticeStyle(alert);
     if (style === NOTICE_STYLES.other) hasOtherLevel = true;
     if (alert.nationWide === true) {
@@ -239,7 +273,7 @@ function transform(input) {
       continue;
     }
     for (const code of getAlertRegions(alert)) {
-      if (SWISS_CANTONS.has(code) && style.rank > (cantonLevels.get(code)?.rank ?? 0)) {
+      if (SWISS_CANTONS.has(code) && (showAll || !cantons.length || matchedCantons.has(code)) && style.rank > (cantonLevels.get(code)?.rank ?? 0)) {
         cantonLevels.set(code, style);
       }
     }
@@ -249,10 +283,8 @@ function transform(input) {
 
   const normalized = filtered.map((a, index) => {
     const regions = getAlertRegions(a);
-    const regionCode = a?.nationWide === true ? "CH" : (regions[0] || "");
-
-    const firstArea = Array.isArray(a.areas) && a.areas.length ? a.areas[0] : null;
-    const areaName = pick(firstArea?.description, a.area_label, a.area);
+    const matchedRegions = showAll || !cantons.length ? regions : regions.filter(c => matchedCantons.has(c));
+    const regionCode = a?.nationWide === true ? "CH" : matchedRegions.join(', ');
 
     const title = pick(a.title, a.headline, a.message, a.text) || "Alert";
     const description = oneLine(pick(a.description, a.summary, a.details));
@@ -263,7 +295,14 @@ function transform(input) {
 
     const nationwide = a.nationWide === true;
     const { key: level, label: levelLabel } = noticeStyle(a);
-    const { shapes, anchor } = nationwide ? { shapes: [], anchor: null } : mapAlert(a);
+    // Prefer the explicitly matching areas in filtered mode. An area crossing a
+    // canton border is drawn as supplied; never trim an official warning polygon.
+    const scopedAreas = showAll || !cantons.length ? a.areas :
+      (Array.isArray(a.areas) ? a.areas : []).filter(area =>
+        getAlertRegions({ areas: [area] }).some(c => matchedCantons.has(c)));
+    const areaName = pick(scopedAreas?.[0]?.description, a.area_label, a.area);
+    const { shapes, anchor } = nationwide || a.testAlert === true ?
+      { shapes: [], anchor: null } : mapAlert({ ...a, areas: scopedAreas });
 
     return {
       number: index + 1,
@@ -283,9 +322,10 @@ function transform(input) {
 
   placeMarkers(normalized);
   return { data: {
-    cantons, limit, showAll, alerts: normalized, available, demo, cantonSeverity, nationwideCount, hasOtherLevel,
+    cantons, limit, showAll, alerts: normalized, available, demo, feedState, cantonSeverity, nationwideCount, hasOtherLevel,
     scope: showAll || cantons.length === 0 ? 'All Switzerland' : cantons.join(', '),
     hidden: matching.length - normalized.length,
-    snapshotCheckedAt: !demo && typeof payload?.checked_at === 'string' ? payload.checked_at : ''
+    snapshotCheckedAt: ['fresh', 'stale'].includes(feedState) ?
+      new Date(payload.checked_at).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : ''
   } };
 }

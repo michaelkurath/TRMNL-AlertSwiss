@@ -15,7 +15,7 @@
 .as-brand svg { width:1.75em; height:1.75em; flex:none }
 .as-head h1 { margin:0; color:inherit; font-size:2.45em; line-height:1; letter-spacing:-.04em; white-space:nowrap }
 .as-mode { margin:0; padding:.35em .62em; font-size:.71em; font-weight:700; text-align:right; background:#fff; color:#123f6b; border-radius:.22em }
-.as-mode--demo { background:#ffe467; color:#252017 }
+.as-mode--demo, .as-mode--caution { background:#ffe467; color:#252017 }
 .as-body { display:grid; grid-template-columns:minmax(0,1.92fr) minmax(0,1fr); min-height:0 }
 .as-map { min-width:0; min-height:0; display:grid; grid-template-rows:minmax(0,1fr) auto; background:#e1f1fc }
 .as-map svg { display:block; width:100%; height:100%; padding:.3em; min-height:0 }
@@ -28,7 +28,7 @@
 .as-severity--allClear { --as-fill:#00ff00; --as-ink:#176842; --as-tint:#dcf3df }
 .as-severity--other { --as-fill:#aeb9bd; --as-ink:#455660; --as-tint:#e9eff0 }
 .as-canton { fill:var(--as-fill, #eaf0dc) }
-.as-area-outline { fill:none; stroke:#101c24; stroke-width:2.2; stroke-dasharray:4 2 }
+.as-area-outline { fill:none; stroke:#101c24; stroke-width:2.2; stroke-dasharray:4 2; fill:#101c24; fill-opacity:.12; fill-rule:evenodd }
 .as-marker-line { stroke:var(--as-ink); stroke-width:2 }
 .as-marker-dot { fill:var(--as-ink); stroke:white; stroke-width:2.1 }
 .as-list { display:flex; flex-direction:column; gap:.3em; min-height:0; min-width:0; overflow:hidden; padding:.56em .64em .4em; background:#f4f8fb; border-left:2px solid #9bc5df }
@@ -36,12 +36,13 @@
 .as-scope { margin:0 0 .15em; color:#2c4c67; font-size:.79em; font-weight:600 }
 .as-item { display:grid; grid-template-columns:1.48em minmax(0,1fr); align-content:center; gap:.43em; min-height:0; flex:1 0 auto; max-height:5em; padding:.33em .38em .33em .45em; margin:0; border-left:.20em solid var(--as-ink); border-radius:.28em; background:var(--as-tint) }
 .as-num { display:grid; place-items:center; border-radius:100%; width:1.43em; height:1.43em; color:#fff; background:var(--as-ink); font-weight:700 }
+.as-num--not-mapped { color:var(--as-ink); background:transparent; border:1px solid currentColor }
 .as-meta { display:flex; align-items:center; gap:.42em; margin:0; color:#213b50; font-size:.74em; font-weight:700; white-space:nowrap }
 .as-level { color:var(--as-ink); flex:none }
 .as-meta .as-region { min-width:0; overflow:hidden; text-overflow:ellipsis }
 .as-title, .as-copy { margin:.10em 0 0; overflow:hidden; overflow-wrap:anywhere }
-.as-title { font-size:1.04em; font-weight:700 }
-.as-copy { font-size:.87em }
+.as-title { font-size:1.04em; font-weight:700; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2 }
+.as-copy { font-size:.87em; white-space:nowrap; text-overflow:ellipsis }
 .as-state { margin-top:.22em; padding:.72em; background:#d9edfa; border-left:.18em solid #296893; border-radius:.25em }
 .as-state--missing { background:#fff1b7; border-color:#a15b00 }
 .as-state h3 { margin:0; font-size:1.25em; line-height:1.08 }
@@ -67,8 +68,11 @@
 @container (aspect-ratio < 0.43) {
   .as-board { font-size:clamp(12px,3.6cqw,36px) }
 }
-@container (max-height:480px) {
-  .as-copy { display:none }
+@container (max-height:620px) {
+  .as-copy, .as-scope { display:none }
+  .as-item { min-height:0; flex:0 0 auto; padding-block:.18em }
+  .as-title { -webkit-line-clamp:1 }
+  .as-list h2 { font-size:1.2em }
   .as-head h1 { font-size:1.82em }
 }
 </style>
@@ -82,8 +86,14 @@
       </div>
       {% if as_is_demo %}
         <p class="as-mode as-mode--demo">DEMO · SAMPLE DATA</p>
+      {% elsif data.feedState == 'stale' %}
+        <p class="as-mode as-mode--caution">OUTDATED SNAPSHOT</p>
+      {% elsif data.available != true %}
+        <p class="as-mode as-mode--caution">DATA UNAVAILABLE</p>
+      {% elsif data.feedState == 'unverified' %}
+        <p class="as-mode as-mode--caution">FRESHNESS UNVERIFIED</p>
       {% else %}
-        <p class="as-mode">TEST RECIPE · MIRRORED DATA</p>
+        <p class="as-mode">MIRRORED DATA</p>
       {% endif %}
     </header>
 
@@ -140,26 +150,31 @@
           {% endfor %}
         </svg>
         <div class="as-legend" aria-label="Canton colour key">
-          <span>Canton level</span>
+          <span>Canton level:</span>
           <span class="as-key as-severity--alert">Alert</span>
           <span class="as-key as-severity--warning">Warning</span>
           <span class="as-key as-severity--information">Information</span>
           <span class="as-key as-severity--allClear">All-clear</span>
           {% if data.hasOtherLevel %}<span class="as-key as-severity--other">Other notice</span>{% endif %}
+          <span>Dashed outline: reported area</span>
         </div>
       </div>
 
       <section class="as-list" aria-label="Notices">
         <h2>Notices</h2>
         {% if data.scope %}<p class="as-scope">{{ data.scope | escape }}{% if data.nationwideCount > 0 %} · {{ data.nationwideCount }} nationwide{% endif %}</p>{% endif %}
-        {% if data.available != true %}
+        {% if data.feedState == 'stale' %}
+          <div class="as-state as-state--missing"><h3>Snapshot too old</h3><p>Check alert.swiss or the official app for current notices.</p></div>
+        {% elsif data.available != true %}
           <div class="as-state as-state--missing"><h3>Data unavailable</h3><p>Check alert.swiss or the official app for current notices.</p></div>
+        {% elsif data.alerts == blank and data.feedState == 'unverified' %}
+          <div class="as-state as-state--missing"><h3>Current status unknown</h3><p>No matching notices in the mirror; its age cannot be verified. Check alert.swiss.</p></div>
         {% elsif data.alerts == blank %}
           <div class="as-state"><h3>No matching notices</h3><p>No notices in this snapshot match the selected cantons.</p></div>
         {% else %}
           {% for alert in data.alerts %}
             <article class="as-item as-severity--{{ alert.level }}">
-              <span class="as-num">{{ alert.number }}</span>
+              <span class="as-num{% unless alert.marker %} as-num--not-mapped{% endunless %}">{{ alert.number }}</span>
               <div>
                 <p class="as-meta">
                   <span class="as-level">{{ alert.levelLabel }}{% if alert.isTest %} · Test message{% endif %}</span>
@@ -182,7 +197,7 @@
 
     <footer class="as-foot">
       <span>Map ©swisstopo{% unless as_is_demo %} · Source: www.alert.swiss{% endunless %}</span>
-      <span>{% if as_is_demo %}Simulated notices{% elsif data.snapshotCheckedAt != blank %}Feed checked {{ data.snapshotCheckedAt | escape }}{% elsif data.available %}Snapshot freshness unverified{% endif %}</span>
+      <span>{% if as_is_demo %}Simulated notices{% elsif data.snapshotCheckedAt != blank %}Feed checked {{ data.snapshotCheckedAt | escape }}{% else %}Current notices: alert.swiss{% endif %}</span>
     </footer>
   </div>
 </div>
