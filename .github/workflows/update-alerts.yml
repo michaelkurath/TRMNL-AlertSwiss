@@ -2,8 +2,10 @@ name: Update Alertswiss data
 
 on:
   push:
+    branches: [main]
     paths:
       - .github/workflows/update-alerts.yml
+      - .github/scripts/normalize-alerts.jq
   schedule:
     - cron: '*/15 * * * *'
   workflow_dispatch:
@@ -17,6 +19,7 @@ concurrency:
 
 jobs:
   update:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -27,7 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p data
-          tmp_file="$(mktemp)"
+          tmp_file="$(mktemp data/.alerts.XXXXXX)"
           trap 'rm -f "$tmp_file"' EXIT
 
           curl --fail --silent --show-error --location \
@@ -36,9 +39,7 @@ jobs:
             --header 'Accept-Language: de-CH,de;q=0.9' \
             --header 'User-Agent: Mozilla/5.0 (compatible; TRMNL-AlertSwiss/1.0; +https://github.com/michaelkurath/TRMNL-AlertSwiss)' \
             'https://www.alert.swiss/content/alertswiss-internet/de/home/_jcr_content/polyalert.alertswiss_alerts.actual.json' \
-            | jq -cS '{alerts: (.alerts // [])}' > "$tmp_file"
-
-          jq -e '.alerts | type == "array"' "$tmp_file" > /dev/null
+            | jq -cesS -f .github/scripts/normalize-alerts.jq > "$tmp_file"
           mv "$tmp_file" data/alerts.json
           trap - EXIT
 
@@ -78,4 +79,4 @@ jobs:
           curl --fail --silent --show-error --location \
             --retry 3 --retry-delay 5 --retry-all-errors --max-time 45 \
             'https://cdn.jsdelivr.net/gh/michaelkurath/TRMNL-AlertSwiss@main/data/alerts.json' \
-            | jq -e '.alerts | type == "array"' > /dev/null
+            | jq -cesS -f .github/scripts/normalize-alerts.jq > /dev/null

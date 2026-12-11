@@ -35,7 +35,9 @@ only when the alert content changes. TRMNL polls that mirror through jsDelivr's
 CDN instead of calling Alertswiss or GitHub Raw directly.
 
 Whenever the data changes, the workflow purges the jsDelivr cache so TRMNL
-receives the updated warnings promptly. The official Alertswiss feed remains
+receives the updated warnings promptly. A failed fetch or an invalid response
+leaves the last valid snapshot unchanged. Only an explicit, valid empty array
+can replace it with an empty alert list. The official Alertswiss feed remains
 the sole data source. The mirror currently supplies no successful-fetch
 timestamp, so the display marks its freshness as unverified. An empty,
 unverified snapshot is not an all-clear. Use the official Alertswiss app for
@@ -56,6 +58,7 @@ gem install trmnl_preview
 trmnlp serve
 ```
 
+Run the offline mirror checks with `bash tests/alert-mirror.sh` (requires jq).
 Run the public recipe checks with `node tests/public-map.cjs`. To check the
 browser layouts, install `liquidjs` and `playwright-core` locally, set
 `CHROMIUM_BINARY` to your Chromium executable and pass `--render`. Set
