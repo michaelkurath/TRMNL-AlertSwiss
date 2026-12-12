@@ -1,8 +1,7 @@
 # Alert.Swiss
 
-A [TRMNL](https://trmnl.com) community plugin that brings current official
-Swiss public warnings from [Alertswiss](https://www.alert.swiss/) to ePaper
-displays.
+A [TRMNL](https://trmnl.com) community plugin that displays a cached snapshot
+of official Swiss warnings from [Alertswiss](https://www.alert.swiss/) on ePaper.
 
 <img width="150" alt="Works with TRMNL" src="https://trmnl.com/images/brand/badges/light/works-with-trmnl/trmnl-badge-works-with-light.svg" />
 
@@ -29,19 +28,23 @@ pin. The map lists at most five notices even if the classic list is set higher.
 ## Data reliability
 
 Alertswiss currently rejects requests from some cloud-hosted polling services.
-To keep the recipe reliable, a scheduled GitHub Action retrieves the official
-Alertswiss feed every 15 minutes and updates [`data/alerts.json`](data/alerts.json)
-only when the alert content changes. TRMNL polls that mirror through jsDelivr's
-CDN instead of calling Alertswiss or GitHub Raw directly.
+A [scheduled GitHub Action](https://github.com/michaelkurath/TRMNL-AlertSwiss/actions/workflows/update-alerts.yml)
+is configured to try the official Alertswiss feed every 15 minutes. That is not
+a refresh guarantee: scheduled runs can be delayed or skipped. In a sample from
+8–12 December 2026, gaps between scheduled runs ranged from 9 h 26 min to
+17 h 10 min. Updating the mirror and rendering the next TRMNL screen are
+separate steps.
 
-Whenever the data changes, the workflow purges the jsDelivr cache so TRMNL
-receives the updated warnings promptly. A failed fetch or an invalid response
+The workflow updates [`data/alerts.json`](data/alerts.json) only when the alert
+content changes and purges the jsDelivr cache after a change. TRMNL polls that
+mirror through jsDelivr rather than requesting Alertswiss or GitHub Raw directly.
+A failed fetch or an invalid response
 leaves the last valid snapshot unchanged. Only an explicit, valid empty array
 can replace it with an empty alert list. The official Alertswiss feed remains
 the sole data source. The mirror currently supplies no successful-fetch
 timestamp, so the display marks its freshness as unverified. An empty,
-unverified snapshot is not an all-clear. Use the official Alertswiss app for
-emergency notifications.
+unverified snapshot is not an all-clear. For timely emergency notifications, use the official
+[Alertswiss app](https://www.alert.swiss/de/app.html).
 
 ## TRMNL recipe
 
