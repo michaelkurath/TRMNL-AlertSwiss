@@ -1,0 +1,23 @@
+name: Offline snapshot and recipe checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore:
+      - data/alerts.json
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: bash tests/alert-mirror.sh
+      - run: bash tests/snapshot-update.sh
+      - run: node tests/public-map.cjs
+      - run: npm install --no-save --no-package-lock liquidjs@10.21.1 playwright-core@1.52.0
+      - run: npx playwright-core install --with-deps chromium
+      - run: CHROMIUM_BINARY="$(node -p "require('playwright-core').chromium.executablePath()")" node tests/public-map.cjs --render

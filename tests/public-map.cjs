@@ -41,6 +41,20 @@ function logic() {
   assert.equal(state(compact).alerts[0].marker, undefined);
   assert.equal(state({ alerts: [] }).feedState, 'unverified');
   assert.equal(state({ checked_at, alerts: [] }).feedState, 'fresh');
+  assert.equal(state({ checked_at, alerts: [] }).snapshotCheckedAt, '2026-12-06 11:30 UTC');
+  for (const checked_at of ['bad', '2026', '2026-11-31T12:00:00Z', '2026-12-06T11:30:00', '2026-12-06T12:06:00Z', 1796556600000, null]) {
+    const result = state({ checked_at, alerts: [] });
+    assert.equal(result.feedState, 'unverified');
+    assert.equal(result.snapshotCheckedAt, '');
+  }
+  assert.equal(state({ checked_at: '2026-12-06T09:30:00Z', alerts: [] }).feedState, 'fresh');
+  const stale = state({ checked_at: '2026-12-06T09:29:59Z', alerts: [] });
+  assert.equal(stale.feedState, 'stale');
+  assert.equal(stale.available, false);
+  assert.equal(stale.snapshotCheckedAt, '2026-12-06 09:29 UTC');
+  assert.deepEqual(stale.alerts, []);
+  assert.deepEqual(stale.cantonSeverity, {});
+  assert.equal(state({ checked_at: '2026-12-06T11:30:00.000Z', alerts: [] }).feedState, 'fresh');
   assert.equal(state({ alerts: [null] }).feedState, 'missing');
   assert.equal(state({}).feedState, 'missing');
   assert.equal(state({ ...live, checked_at: '2026-12-05T11:30:00Z' }).classicAlerts.length, 0);
@@ -66,6 +80,8 @@ async function render() {
     [compact, 'Test message', 0],
     [{ checked_at, alerts: [] }, 'No matching notices', 0],
     [{ alerts: [] }, 'Current status unknown', 0],
+    [{ checked_at: 'not a timestamp', alerts: [] }, 'Current status unknown', 0],
+    [{ checked_at: '2026-12-06T09:29:59Z', alerts: [] }, 'Snapshot too old', 0],
     [{}, 'Data unavailable', 0],
     [{ ...live, checked_at: '2026-12-05T11:30:00Z' }, 'Snapshot too old', 0],
     [{ alerts: [{ title: 'Previously cached notice', region: 'VS', description: '', instructions: [] }], limit: 5, showAll: true, cantons: ['CH'] }, 'Previously cached notice', 0, true],
@@ -107,6 +123,14 @@ async function render() {
         const visible = map ? page.locator('.as-frame') : page.locator('.as-classic .layout');
         const message = payload === live && !map ? 'Nationwide priority' : status;
         assert.ok((await visible.innerText()).includes(message), label);
+        if (data.feedState === 'stale') {
+          assert.ok(!(await visible.innerText()).includes('No matching notices'), label);
+          assert.ok(!(await visible.innerText()).includes('Current status unknown'), label);
+          assert.ok((await (map ? page.locator('.as-foot') : page.locator('.as-classic .title_bar')).innerText()).includes(data.snapshotCheckedAt), label);
+        }
+        if (data.feedState === 'fresh') {
+          assert.ok((await (map ? page.locator('.as-foot') : page.locator('.as-classic .title_bar')).innerText()).includes(data.snapshotCheckedAt), label);
+        }
         if (legacy) {
           assert.ok((await page.locator('.as-classic .title_bar').innerText()).includes('Freshness unverified'), label);
           assert.ok(!(await visible.innerText()).includes('Data unavailable'), label);
