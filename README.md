@@ -35,15 +35,22 @@ a refresh guarantee: scheduled runs can be delayed or skipped. In a sample from
 17 h 10 min. Updating the mirror and rendering the next TRMNL screen are
 separate steps.
 
-The workflow updates [`data/alerts.json`](data/alerts.json) only when the alert
-content changes and purges the jsDelivr cache after a change. TRMNL polls that
-mirror through jsDelivr rather than requesting Alertswiss or GitHub Raw directly.
-A failed fetch or an invalid response
-leaves the last valid snapshot unchanged. Only an explicit, valid empty array
-can replace it with an empty alert list. The official Alertswiss feed remains
-the sole data source. The mirror currently supplies no successful-fetch
-timestamp, so the display marks its freshness as unverified. An empty,
-unverified snapshot is not an all-clear. For timely emergency notifications, use the official
+The workflow updates [`data/alerts.json`](data/alerts.json) with the full validated
+alert list and the UTC time of the last successful fetch (`checked_at`),
+even when the alert content hasn't changed. Each changed snapshot purges and
+checks the jsDelivr cache. TRMNL polls that mirror rather than requesting
+Alertswiss or GitHub Raw directly. A failed or invalid fetch leaves both the
+last valid alert list and its timestamp unchanged. Only an explicit, valid empty
+array can replace it with an empty alert list.
+
+All layouts show the last verified check in UTC. If the snapshot is more than
+150 minutes old when the polled data is transformed, the plugin suppresses the outdated
+notices and marks the snapshot as too old. Missing or malformed timestamps
+are marked as unverified. An empty, stale or unverified snapshot is not an
+all-clear. The time shown is the successful fetch time, not the time of an
+official notice or the current time on the ePaper screen. Images remain on the
+device until refreshed, so a once-fresh image can itself become outdated.
+For timely emergency notifications, use the official
 [Alertswiss app](https://www.alert.swiss/de/app.html).
 
 ## TRMNL recipe
@@ -61,7 +68,8 @@ gem install trmnl_preview
 trmnlp serve
 ```
 
-Run the offline mirror checks with `bash tests/alert-mirror.sh` (requires jq).
+Run the offline mirror checks with `bash tests/alert-mirror.sh` and
+`bash tests/snapshot-update.sh` (requires jq).
 Run the public recipe checks with `node tests/public-map.cjs`. To check the
 browser layouts, install `liquidjs` and `playwright-core` locally, set
 `CHROMIUM_BINARY` to your Chromium executable and pass `--render`. Set

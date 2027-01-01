@@ -12,8 +12,12 @@ function snapshotState(alerts, checkedAt, now) {
       ![a.title, a.headline, a.message, a.text].some(t =>
         (typeof t === 'string' && t.trim()) ||
         (t && [t.title, t.text].some(v => typeof v === 'string' && v.trim()))))) return 'missing';
-  const checked = typeof checkedAt === 'string' ? Date.parse(checkedAt) : NaN;
-  if (!Number.isFinite(checked) || checked > now + 5 * 60 * 1000) return 'unverified';
+  // The mirror emits canonical UTC timestamps. Reject ambiguous or impossible
+  // dates (Date.parse alone accepts e.g. an invalid day or a short year).
+  const canonical = typeof checkedAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(checkedAt);
+  const checked = canonical ? Date.parse(checkedAt) : NaN;
+  if (!Number.isFinite(checked) || checked > now + 5 * 60 * 1000 ||
+      new Date(checked).toISOString() !== checkedAt.replace(/Z$/, checkedAt.includes('.') ? 'Z' : '.000Z')) return 'unverified';
   return now - checked > MAX_SNAPSHOT_AGE ? 'stale' : 'fresh';
 }
 const NOTICE_STYLES = {

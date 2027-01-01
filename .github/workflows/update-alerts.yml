@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/update-alerts.yml
       - .github/scripts/normalize-alerts.jq
+      - .github/scripts/update-alerts.sh
   schedule:
     - cron: '*/15 * * * *'
   workflow_dispatch:
@@ -28,29 +29,16 @@ jobs:
       - name: Fetch and validate alerts
         shell: bash
         run: |
-          set -euo pipefail
-          mkdir -p data
-          tmp_file="$(mktemp data/.alerts.XXXXXX)"
-          trap 'rm -f "$tmp_file"' EXIT
+          bash .github/scripts/update-alerts.sh
 
-          curl --fail --silent --show-error --location \
-            --retry 3 --retry-delay 5 --max-time 45 \
-            --header 'Accept: application/json' \
-            --header 'Accept-Language: de-CH,de;q=0.9' \
-            --header 'User-Agent: Mozilla/5.0 (compatible; TRMNL-AlertSwiss/1.0; +https://github.com/michaelkurath/TRMNL-AlertSwiss)' \
-            'https://www.alert.swiss/content/alertswiss-internet/de/home/_jcr_content/polyalert.alertswiss_alerts.actual.json' \
-            | jq -cesS -f .github/scripts/normalize-alerts.jq > "$tmp_file"
-          mv "$tmp_file" data/alerts.json
-          trap - EXIT
-
-      - name: Commit changed alert data
+      - name: Commit validated alert snapshot
         id: commit
         shell: bash
         run: |
           set -euo pipefail
           git add data/alerts.json
           if git diff --cached --quiet; then
-            echo 'Alert data unchanged.'
+            echo 'Alert snapshot unchanged (same fetch second).'
             echo 'changed=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -76,7 +64,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --location \
-            --retry 3 --retry-delay 5 --retry-all-errors --max-time 45 \
-            'https://cdn.jsdelivr.net/gh/michaelkurath/TRMNL-AlertSwiss@main/data/alerts.json' \
-            | jq -cesS -f .github/scripts/normalize-alerts.jq > /dev/null
+          expected="$(jq -er '.checked_at' data/alerts.json)"
+          tmp_file="$(mktemp)"
+          trap 'rm -f "$tmp_file"' EXIT
+          for attempt in 1 2 3; do
+            if curl --fail --silent --show-error --location \
+              --retry 3 --retry-delay 5 --retry-all-errors --max-time 45 \
+              'https://cdn.jsdelivr.net/gh/michaelkurath/TRMNL-AlertSwiss@main/data/alerts.json' > "$tmp_file" &&
+              jq -cesS -f .github/scripts/normalize-alerts.jq "$tmp_file" > /dev/null &&
+              jq -e --arg expected "$expected" '.checked_at == $expected' "$tmp_file" > /dev/null; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then sleep 20; fi
+          done
+          echo 'CDN mirror did not serve the validated fetch timestamp' >&2
+          exit 1

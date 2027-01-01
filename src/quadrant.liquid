@@ -16,7 +16,7 @@
         </span>
 
         <span class="description" data-clamp="3">
-          {% if as_state == 'unverified' or as_state == 'legacy' %}The age of the cached data could not be verified.{% elsif as_available == true %}No notices in this snapshot match the filter.{% endif %} Check the official Alertswiss app or website for current notices.
+          {% if as_state == 'stale' %}Last successful check: {{ data.snapshotCheckedAt | escape }}. The cached notices may no longer be current.{% elsif as_state == 'unverified' or as_state == 'legacy' %}The age of the cached data could not be verified.{% elsif as_available == true %}No notices in this snapshot match the filter.{% endif %} Check the official Alertswiss app or website for current notices.
         </span>
 
         <div class="flex gap--small">
@@ -62,6 +62,6 @@
   </svg>
 
   <span class="title">{{ trmnl.plugin_settings.instance_name | escape }}</span>
-  <span class="instance">{% if as_state == 'unverified' or as_state == 'legacy' %}Freshness unverified · {% endif %}Quelle: www.alert.swiss</span>
+  <span class="instance">{% if as_state == 'stale' %}Outdated · {% endif %}{% if data.snapshotCheckedAt != blank %}{{ data.snapshotCheckedAt | escape }}{% elsif as_state == 'unverified' or as_state == 'legacy' %}Freshness unverified{% else %}Data unavailable{% endif %} · alert.swiss</span>
 </div>
 </div>
