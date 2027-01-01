@@ -29,11 +29,19 @@ pin. The map lists at most five notices even if the classic list is set higher.
 
 Alertswiss currently rejects requests from some cloud-hosted polling services.
 A [scheduled GitHub Action](https://github.com/michaelkurath/TRMNL-AlertSwiss/actions/workflows/update-alerts.yml)
-is configured to try the official Alertswiss feed every 15 minutes. That is not
+is configured to try the official Alertswiss feed every 15 minutes, at minutes
+7, 22, 37 and 52 (away from the top of the hour). That is not
 a refresh guarantee: scheduled runs can be delayed or skipped. In a sample from
 8–12 December 2026, gaps between scheduled runs ranged from 9 h 26 min to
 17 h 10 min. Updating the mirror and rendering the next TRMNL screen are
 separate steps.
+
+An independent watchdog can check the mirror’s `checked_at` every 30 minutes
+and manually dispatch `Update Alertswiss data` on `main` if the snapshot is
+older than 45 minutes and no update run is queued or in progress. See the
+[workflow page](https://github.com/michaelkurath/TRMNL-AlertSwiss/actions/workflows/update-alerts.yml).
+The updater serializes runs and lets an existing fetch and CDN validation finish.
+This is best-effort recovery, not an emergency-delivery guarantee.
 
 The workflow updates [`data/alerts.json`](data/alerts.json) with the full validated
 alert list and the UTC time of the last successful fetch (`checked_at`),

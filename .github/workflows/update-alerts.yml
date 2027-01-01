@@ -8,7 +8,8 @@ on:
       - .github/scripts/normalize-alerts.jq
       - .github/scripts/update-alerts.sh
   schedule:
-    - cron: '*/15 * * * *'
+    # Avoid GitHub Actions' busiest minute (the top of the hour).
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -16,7 +17,8 @@ permissions:
 
 concurrency:
   group: update-alertswiss-data
-  cancel-in-progress: true
+  # A fallback dispatch must not interrupt a valid fetch or CDN purge.
+  cancel-in-progress: false
 
 jobs:
   update:
@@ -25,6 +27,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          # Queued jobs start from the current main, not an older event SHA.
+          ref: main
 
       - name: Fetch and validate alerts
         shell: bash
